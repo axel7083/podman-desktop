@@ -19,7 +19,7 @@
 import type { ApiSenderType } from '@desktop-framework/api/api-sender';
 import { assert, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { securityRestrictionCurrentHandler } from '/@/security-restrictions-handler.js';
+import type { ExternalLink } from '/@/app/external-link.js';
 
 import type { CommandRegistry } from './command-registry.js';
 import { CommandsInit } from './commands-init.js';
@@ -45,6 +45,10 @@ const navigationManagerMock = {
   hasRoute: vi.fn(),
   navigateToRoute: vi.fn(),
 } as unknown as NavigationManager;
+
+const externalLinkMock = {
+  open: vi.fn(),
+} as unknown as ExternalLink;
 
 const containerProviderRegistryMock = {
   registerContainerConnection: vi.fn(),
@@ -85,6 +89,7 @@ describe('CommandsInit', () => {
       navigationManagerMock as NavigationManager,
       taskManagerMock as TaskManager,
       containerProviderRegistryMock as ContainerProviderRegistry,
+      externalLinkMock,
     );
     commandsInit.init();
   });
@@ -122,36 +127,25 @@ describe('CommandsInit', () => {
       openExternalCallback = call[1] as typeof openExternalCallback;
     });
 
-    test('should route through securityRestrictionCurrentHandler', async () => {
-      const handlerMock = vi.fn().mockResolvedValue(true);
-      securityRestrictionCurrentHandler.handler = handlerMock;
+    test('should open the link through ExternalLink', async () => {
+      vi.mocked(externalLinkMock.open).mockResolvedValue(true);
 
       const uri = { toString: (): string => 'https://example.com' };
       await openExternalCallback(uri);
 
-      expect(handlerMock).toHaveBeenCalledWith('https://example.com');
-    });
-
-    test('should not throw when handler is undefined', async () => {
-      securityRestrictionCurrentHandler.handler = undefined;
-
-      const uri = { toString: (): string => 'https://example.com' };
-      await expect(openExternalCallback(uri)).resolves.toBeUndefined();
+      expect(externalLinkMock.open).toHaveBeenCalledWith('https://example.com');
     });
 
     test('should do nothing when arg is falsy', async () => {
-      const handlerMock = vi.fn().mockResolvedValue(true);
-      securityRestrictionCurrentHandler.handler = handlerMock;
-
       await openExternalCallback(undefined);
 
-      expect(handlerMock).not.toHaveBeenCalled();
+      expect(externalLinkMock.open).not.toHaveBeenCalled();
     });
 
-    test('should log and rethrow when handler rejects', async () => {
+    test('should log and rethrow when opening the link fails', async () => {
       const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const cause = new Error('handler failed');
-      securityRestrictionCurrentHandler.handler = vi.fn().mockRejectedValue(cause);
+      const cause = new Error('open failed');
+      vi.mocked(externalLinkMock.open).mockRejectedValue(cause);
 
       const uri = { toString: (): string => 'https://example.com' };
       await expect(openExternalCallback(uri)).rejects.toThrow('Unable to open external link https://example.com');

@@ -35,6 +35,7 @@ import type * as containerDesktopAPI from '@desktop-framework/extension-api';
 import { app } from 'electron';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
+import type { ExternalLink } from '/@/app/external-link.js';
 import type { AuthenticationImpl } from '/@/plugin/authentication.js';
 import type { Certificates } from '/@/plugin/certificates.js';
 import type { CliToolRegistry } from '/@/plugin/cli-tool-registry.js';
@@ -368,6 +369,10 @@ const extensionsExternal = {
 
 const uriHandlerRegistry = new UriHandlerRegistry();
 
+const externalLink = {
+  open: vi.fn(),
+} as unknown as ExternalLink;
+
 const createApi = (disposables?: { dispose(): unknown }[]): typeof containerDesktopAPI => {
   const analyzedExtension = {
     path: '/path',
@@ -442,6 +447,7 @@ beforeEach(() => {
     extensionsBundle,
     extensionsExternal,
     uriHandlerRegistry,
+    externalLink,
   );
 });
 
@@ -3585,5 +3591,23 @@ describe('env API', () => {
   test('expect env.urlProtocol to be product urlProtocol', () => {
     const api = createApi();
     expect(api.env.urlProtocol).toBe(product.urlProtocol);
+  });
+});
+
+describe('env.openExternal', () => {
+  test.each([true, false])('returns %s when ExternalLink.open resolves with it', async opened => {
+    vi.mocked(externalLink.open).mockResolvedValue(opened);
+    const api = createApi();
+
+    await expect(api.env.openExternal(api.Uri.parse('https://example.org'))).resolves.toBe(opened);
+    expect(externalLink.open).toHaveBeenCalledWith('https://example.org/');
+  });
+
+  test('returns false when ExternalLink.open fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(externalLink.open).mockRejectedValue(new Error('open failed'));
+    const api = createApi();
+
+    await expect(api.env.openExternal(api.Uri.parse('https://example.org'))).resolves.toBe(false);
   });
 });

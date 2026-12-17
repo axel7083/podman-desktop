@@ -27,6 +27,8 @@ import type {
 import { shell } from 'electron';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
+import type { ExternalLink } from '/@/app/external-link.js';
+
 vi.mock(
   import('electron'),
   () =>
@@ -54,6 +56,10 @@ const WEB_CONTENTS_MOCK: WebContents = {
   setWindowOpenHandler: vi.fn(),
 } as unknown as WebContents;
 
+const EXTERNAL_LINK_MOCK: ExternalLink = {
+  open: vi.fn(),
+} as unknown as ExternalLink;
+
 const VITE_DEV_SERVER_URL_MOCK = 'https://foo.bar:8888';
 
 beforeEach(async () => {
@@ -61,13 +67,14 @@ beforeEach(async () => {
   vi.resetModules();
 
   vi.mocked(shell.openExternal).mockResolvedValue(undefined);
+  vi.mocked(EXTERNAL_LINK_MOCK.open).mockResolvedValue(false);
 
   // mock env
   (import.meta.env.DEV as unknown) = true;
   (import.meta.env.VITE_DEV_SERVER_URL as unknown) = VITE_DEV_SERVER_URL_MOCK;
 
   const { SecurityRestrictions } = await import('/@/app/security-restrictions.js');
-  const security = new SecurityRestrictions(ELECTRON_APP_MOCK);
+  const security = new SecurityRestrictions(ELECTRON_APP_MOCK, EXTERNAL_LINK_MOCK);
   security.init();
 });
 
@@ -144,6 +151,7 @@ describe('sorting allowed origin', () => {
 
     // ensure it has not been called
     expect(ELECTRON_EVENT_MOCK.preventDefault).not.toHaveBeenCalled();
+    expect(EXTERNAL_LINK_MOCK.open).not.toHaveBeenCalled();
   });
 
   test('invalid url should not be an allowed origin', () => {
@@ -160,6 +168,8 @@ describe('sorting allowed origin', () => {
 
     // ensure it has not been called
     expect(ELECTRON_EVENT_MOCK.preventDefault).toHaveBeenCalled();
+    // the user is asked whether to open it in the browser
+    expect(EXTERNAL_LINK_MOCK.open).toHaveBeenCalledWith('https://dangerous.foo');
   });
 });
 

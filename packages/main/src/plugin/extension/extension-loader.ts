@@ -40,6 +40,7 @@ import AdmZip from 'adm-zip';
 import { app, clipboard as electronClipboard } from 'electron';
 import { inject, injectable, preDestroy } from 'inversify';
 
+import { ExternalLink } from '/@/app/external-link.js';
 import { AuthenticationImpl } from '/@/plugin/authentication.js';
 import { CancellationTokenSource } from '/@/plugin/cancellation-token.js';
 import { Certificates } from '/@/plugin/certificates.js';
@@ -100,7 +101,6 @@ import { getFreePort } from '/@/plugin/util/port.js';
 import { withTimeout } from '/@/plugin/util/timeout.js';
 import { ViewRegistry } from '/@/plugin/view-registry.js';
 import { WebviewRegistry } from '/@/plugin/webview/webview-registry.js';
-import { securityRestrictionCurrentHandler } from '/@/security-restrictions-handler.js';
 import { getBase64Image, isLinux, isMac, isWindows } from '/@/util.js';
 import product from '/@product.json' with { type: 'json' };
 
@@ -241,6 +241,8 @@ export class ExtensionLoader implements IAsyncDisposable {
     private extensionsExternal: ExtensionsExternal,
     @inject(UriHandlerRegistry)
     private uriHandlerRegistry: UriHandlerRegistry,
+    @inject(ExternalLink)
+    private readonly externalLink: ExternalLink,
   ) {
     this.pluginsDirectory = directories.getPluginsDirectory();
     this.pluginsScanDirectory = directories.getPluginsScanDirectory();
@@ -1582,7 +1584,7 @@ export class ExtensionLoader implements IAsyncDisposable {
       openExternal: async (uri: containerDesktopAPI.Uri): Promise<boolean> => {
         const url = uri.toString();
         try {
-          const result = await securityRestrictionCurrentHandler.handler?.(url);
+          const result = await this.externalLink.open(url);
           return !!result;
         } catch (error) {
           console.error(`Unable to open external link  ${uri.toString()} from extension ${extensionInfo.id}`, error);

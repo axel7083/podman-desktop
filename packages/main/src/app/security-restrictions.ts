@@ -22,8 +22,8 @@ import type { App as ElectronApp, Event as ElectronEvent, Session, WebContents }
 import { shell } from 'electron';
 import { inject, injectable, postConstruct } from 'inversify';
 
+import { ExternalLink } from '/@/app/external-link.js';
 import { ElectronApp as ElectronAppSymbol } from '/@/inject/symbol.js';
-import { securityRestrictionCurrentHandler } from '/@/security-restrictions-handler.js';
 
 type PermissionRequestPermission = Parameters<NonNullable<Parameters<Session['setPermissionRequestHandler']>[0]>>[1];
 
@@ -53,7 +53,10 @@ const ALLOWED_EXTERNAL_ORIGINS = new Set<`https://${string}`>(['https://github.c
 @injectable()
 export class SecurityRestrictions {
   #app: ElectronApp;
-  constructor(@inject(ElectronAppSymbol) app: ElectronApp) {
+  constructor(
+    @inject(ElectronAppSymbol) app: ElectronApp,
+    @inject(ExternalLink) private readonly externalLink: ExternalLink,
+  ) {
     this.#app = app;
   }
 
@@ -125,18 +128,9 @@ export class SecurityRestrictions {
     // Prevent navigation
     event.preventDefault();
 
-    const handler = securityRestrictionCurrentHandler.handler;
-
-    // handled
-    if (handler) {
-      securityRestrictionCurrentHandler.handler?.(url).catch((error: unknown) => {
-        console.error('Error in security restriction handler:', error);
-      });
-      return;
-    }
-
-    if (import.meta.env.DEV) {
-      console.warn('Blocked navigating to an unallowed origin:', origin);
-    }
+    // let the user decide whether to open it in the browser
+    this.externalLink.open(url).catch((error: unknown) => {
+      console.error(`Unable to open external link ${url}`, error);
+    });
   }
 }

@@ -26,7 +26,7 @@ import { ApiSenderType } from '@desktop-framework/api/api-sender';
 import type { Uri } from '@desktop-framework/extension-api';
 import { inject, injectable } from 'inversify';
 
-import { securityRestrictionCurrentHandler } from '/@/security-restrictions-handler.js';
+import { ExternalLink } from '/@/app/external-link.js';
 
 import { CommandRegistry } from './command-registry.js';
 import { ContainerProviderRegistry } from './container-registry.js';
@@ -48,6 +48,8 @@ export class CommandsInit implements IDisposable {
     private taskManager: TaskManager,
     @inject(ContainerProviderRegistry)
     private containerProviderRegistry: ContainerProviderRegistry,
+    @inject(ExternalLink)
+    private readonly externalLink: ExternalLink,
   ) {}
 
   init(): void {
@@ -124,7 +126,7 @@ export class CommandsInit implements IDisposable {
         if (arg) {
           const url = arg.toString();
           try {
-            await securityRestrictionCurrentHandler.handler?.(url);
+            await this.externalLink.open(url);
           } catch (error: unknown) {
             const message = `Unable to open external link ${url}`;
             console.error(message, error);

@@ -153,10 +153,11 @@ import type {
 import { checkDiskSpace } from 'check-disk-space';
 import type Dockerode from 'dockerode';
 import type { IpcMainEvent } from 'electron';
-import { app, BrowserWindow, clipboard, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron/main';
 import { Container } from 'inversify';
 
+import { ExternalLink } from '/@/app/external-link.js';
 import { ExtensionSystemReady, IPCHandle, IPCMainOn } from '/@/plugin/api.js';
 import { ContainerfileParser } from '/@/plugin/containerfile-parser.js';
 import { ExtensionApiVersion } from '/@/plugin/extension/extension-api-version.js';
@@ -176,7 +177,6 @@ import { TaskManager } from '/@/plugin/tasks/task-manager.js';
 import { Uri } from '/@/plugin/types/uri.js';
 import { Updater } from '/@/plugin/updater.js';
 import { Welcome } from '/@/plugin/welcome.js';
-import { securityRestrictionCurrentHandler } from '/@/security-restrictions-handler.js';
 import { TrayMenu } from '/@/tray-menu.js';
 import { createHash, isMac } from '/@/util.js';
 import product from '/@product.json' with { type: 'json' };
@@ -415,44 +415,6 @@ export class PluginSystem {
   redirectLogging(): void {
     const logTypes: LogType[] = ['log', 'warn', 'trace', 'debug', 'error'];
     logTypes.forEach(logType => this.redirectConsole(logType));
-  }
-
-  async setupSecurityRestrictionsOnLinks(messageBox: MessageBox): Promise<void> {
-    // external URLs should be validated by the user
-    securityRestrictionCurrentHandler.handler = async (url: string): Promise<boolean> => {
-      if (!url) {
-        return false;
-      }
-
-      // if url is a known domain, open it directly
-      const urlObject = new URL(url);
-      const validDomains = ['podman-desktop.io', 'podman.io', 'localhost', '127.0.0.1'];
-      const skipConfirmationUrl = validDomains.some(
-        domain => urlObject.hostname === domain || urlObject.hostname.endsWith(`.${domain}`),
-      );
-
-      if (skipConfirmationUrl) {
-        await shell.openExternal(url);
-        return true;
-      }
-
-      const result = await messageBox.showMessageBox({
-        title: 'Open External Link?',
-        message: 'Are you sure you want to open the external website?',
-        detail: url,
-        type: 'question',
-        buttons: ['Open', 'Copy Link', 'Cancel'],
-        cancelId: 2,
-      });
-
-      if (result.response === 'Open') {
-        await shell.openExternal(url);
-        return true;
-      } else if (result.response === 'Copy Link') {
-        await clipboard.writeText(url);
-      }
-      return false;
-    };
   }
 
   protected async initConfigurationRegistry(
@@ -824,6 +786,7 @@ export class PluginSystem {
     const customPickRegistry = container.get<CustomPickRegistry>(CustomPickRegistry);
     const authentication = container.get<AuthenticationImpl>(AuthenticationImpl);
     const imageRegistry = container.get<ImageRegistry>(ImageRegistry);
+    const externalLink = container.get<ExternalLink>(ExternalLink);
 
     container.bind<ExperimentalFeatureFeedbackHandler>(ExperimentalFeatureFeedbackHandler).toSelf().inSingletonScope();
     const experimentalFeatureFeedbackHandler = container.get<ExperimentalFeatureFeedbackHandler>(
@@ -831,7 +794,9 @@ export class PluginSystem {
     );
     await experimentalFeatureFeedbackHandler.init();
 
-    await this.setupSecurityRestrictionsOnLinks(messageBox);
+    this.ipcHandle('externalLinkDialog:onSelect', async (_listener, id: number, open: boolean): Promise<void> => {
+      return externalLink.onSelect(id, open);
+    });
 
     this.ipcHandle('tasks:clear-all', async (): Promise<void> => {
       return taskManager.clearTasks();
@@ -2485,11 +2450,7 @@ export class PluginSystem {
     this.ipcHandle(
       'shell:openExternal',
       async (_listener: Electron.IpcMainInvokeEvent, link: string): Promise<void> => {
-        if (securityRestrictionCurrentHandler.handler) {
-          await securityRestrictionCurrentHandler.handler(link);
-        } else {
-          await shell.openExternal(link);
-        }
+        await externalLink.open(link);
       },
     );
 
