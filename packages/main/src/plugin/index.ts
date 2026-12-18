@@ -156,7 +156,7 @@ import { app, BrowserWindow, clipboard, shell } from 'electron';
 import { Container } from 'inversify';
 
 import { IpcMainEvents } from '/@/app/ipc-main-events.js';
-import { ExtensionSystemReady, IPCHandle, IPCMainOn } from '/@/plugin/api.js';
+import { ExtensionsStarted, ExtensionSystemReady, IPCHandle, IPCMainOn } from '/@/plugin/api.js';
 import { ContainerfileParser } from '/@/plugin/containerfile-parser.js';
 import { ExtensionApiVersion } from '/@/plugin/extension/extension-api-version.js';
 import { ExtensionLoader } from '/@/plugin/extension/extension-loader.js';
@@ -288,12 +288,6 @@ export class PluginSystem {
     on: (): void => {},
     isDestroyed: (): boolean => true,
   };
-
-  // ready is when we've finished to initialize extension system
-  private isReady = false;
-
-  // ready when all extensions have been started
-  private isExtensionsStarted = false;
 
   // true if the application is quitting
   protected isQuitting = false;
@@ -450,8 +444,6 @@ export class PluginSystem {
   async initExtensions(configurationRegistryEmitter: Emitter<ConfigurationRegistry>): Promise<ExtensionLoader> {
     const notifications: NotificationCardOptions[] = [];
 
-    this.isReady = false;
-
     // redirect main process logs to the extension loader
     this.redirectLogging();
 
@@ -462,14 +454,6 @@ export class PluginSystem {
     const ipcMainEvents = container.get<IpcMainEvents>(IpcMainEvents);
     container.bind<IPCHandle>(IPCHandle).toConstantValue(ipcMainEvents.handle.bind(ipcMainEvents));
     container.bind<IPCMainOn>(IPCMainOn).toConstantValue(ipcMainEvents.on.bind(ipcMainEvents));
-
-    ipcMainEvents.handle('extension-system:isReady', async (): Promise<boolean> => {
-      return this.isReady;
-    });
-
-    ipcMainEvents.handle('extension-system:isExtensionsStarted', async (): Promise<boolean> => {
-      return this.isExtensionsStarted;
-    });
 
     container.bind<TrayMenu>(TrayMenu).toConstantValue(this.trayMenu);
     container.bind<IconRegistry>(IconRegistry).toSelf().inSingletonScope();
@@ -3588,7 +3572,6 @@ export class PluginSystem {
 
     this.markAsReady();
 
-    apiSender.send('starting-extensions', `${this.isReady}`);
     console.log('System ready. Loading extensions...');
     try {
       await this.extensionLoader.start();
@@ -3605,11 +3588,10 @@ export class PluginSystem {
   }
 
   markAsExtensionsStarted(): void {
-    this.isExtensionsStarted = true;
+    this.parentContainer.get<PromiseWithResolvers<void>>(ExtensionsStarted).resolve();
   }
 
   markAsReady(): void {
-    this.isReady = true;
     this.parentContainer.get<PromiseWithResolvers<void>>(ExtensionSystemReady).resolve();
   }
 
